@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Inventario Offline</title>
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <style>
+    :root{--bg:#0f172a;--card:#111827;--ink:#e5e7eb;--muted:#94a3b8;--line:#1f2937;--accent:#22d3ee;--ok:#10b981}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Inter,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+    .wrap{max-width:1100px;margin:0 auto;padding:20px}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+    h1{margin:0 0 8px;font-size:clamp(20px,3vw,28px)}
+    h2{margin:16px 0 8px;font-size:18px;color:var(--muted)}
+    p.small{color:var(--muted);font-size:13px;margin:6px 0 14px}
+    label{font-size:13px;color:var(--muted);display:block;margin:8px 0 6px}
+    input,select,button{font-size:15px}
+    input,select{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#0b1220;color:#e5e7eb}
+    .row{display:grid;gap:12px}
+    @media(min-width:1000px){
+      .row.cols-4{grid-template-columns:1fr 1.4fr 1fr 1fr}
+      .row.cols-5{grid-template-columns:1fr 1fr 1fr 1fr 1fr}
+    }
+    button{border:0;border-radius:999px;padding:10px 14px;font-weight:700;cursor:pointer}
+    .primary{background:var(--accent);color:#03121a}
+    .ok{background:var(--ok);color:#03121a}
+    .ghost{background:#0b1220;color:#e5e7eb;border:1px solid #1f2937}
+    .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+    .pill{display:inline-flex;gap:6px;align-items:center;padding:6px 10px;border-radius:999px;border:1px solid var(--line);background:#0b1220;color:#94a3b8;font-size:12px}
+    .right{margin-left:auto}
+    table{width:100%;border-collapse:collapse;margin-top:14px}
+    th,td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+    th{color:#94a3b8;font-weight:600}
+    .hint{font-size:12px;color:#94a3b8}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>Inventario Offline</h1>
+      <p class="small">Flujo: <b>ITEM # → TYPE</b>. Captura QTY, QTY2, UOM2, LOCATION, USER. Exporta CSV. Funciona offline al “instalar”.</p>
+
+      <h2>Catálogo</h2>
+      <div class="row cols-4">
+        <div>
+          <label>Estado catálogo</label>
+          <div class="pill" id="catStatus">Cargando...</div>
+        </div>
+        <div>
+          <label for="csvInput">Cargar catálogo (opcional, CSV UTF-8)</label>
+          <input type="file" id="csvInput" accept=".csv,text/csv" />
+        </div>
+        <div style="display:flex;align-items:end;gap:8px">
+          <button id="btnUseSample" class="ghost">Usar catálogo embebido</button>
+          <button id="btnClearCat" class="ghost">Vaciar catálogo</button>
+        </div>
+      </div>
+
+      <h2>Captura</h2>
+      <div class="row cols-4">
+        <div>
+          <label for="ddType">ITEM #</label>
+          <select id="ddType"></select>
+        </div>
+        <div>
+          <label for="selItem">TYPE</label>
+          <select id="selItem"></select>
+        </div>
+        <div>
+          <label>Referencia</label>
+          <div class="pill" id="refQTY">QTY1: —</div>
+        </div>
+        <div>
+          <label for="qty">QTY (exacta)</label>
+          <input id="qty" type="number" inputmode="numeric" min="0" step="1" placeholder="0" />
+        </div>
+      </div>
+
+      <div class="row cols-5">
+        <div>
+          <label for="qty2">QTY2</label>
+          <input id="qty2" type="number" inputmode="numeric" min="0" step="1" placeholder="(del catálogo si existe)" />
+        </div>
+        <div>
+          <label for="uom2">UOM2</label>
+          <input id="uom2" placeholder="(del catálogo si existe)" />
+        </div>
+        <div>
+          <label for="location">LOCATION</label>
+          <input id="location" placeholder="Ej: Bodega A" />
+        </div>
+        <div>
+          <label for="user">USER</label>
+          <input id="user" placeholder="tu@correo.com" />
+        </div>
+        <div style="display:flex;align-items:end">
+          <button id="btnAdd" class="primary" style="width:100%">Agregar</button>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <span class="pill" id="storeCount">0 ítems</span>
+        <span class="right"></span>
+        <button id="btnExport" class="ok">Exportar CSV</button>
+        <button id="btnClear" class="ghost">Borrar capturas</button>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>#</th><th>ITEM #</th><th>TYPE</th><th>QTY</th><th>UOM</th>
+            <th>QTY2</th><th>UOM2</th><th>LOCATION</th><th>USER</th>
+            <th>QTY1</th><th>UOM1</th><th>Fecha</th><th></th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+
+      <p class="hint">Consejo: tras abrir el link, añade la app a la pantalla de inicio para usarla sin internet.</p>
+    </div>
+  </div>
+
+  <!-- Catálogo embebido (ejemplo). Reemplázalo por tu JSON si quieres otro catálogo por defecto. -->
+  <script id="sampleCatalog" type="application/json">[
+    {"ITEM #":"BG002","TYPE":"A","QTY1":1750,"UOM1":"BAGS","QTY2":0,"UOM2":"","QTY":1,"UOM":"CASES"},
+    {"ITEM #":"BG005","TYPE":"A","QTY1":2000,"UOM1":"PRINTS","QTY2":0,"UOM2":"","QTY":1,"UOM":"CASES"},
+    {"ITEM #":"BG006","TYPE":"A","QTY1":4000,"UOM1":"BAGS","QTY2":0,"UOM2":"","QTY":1,"UOM":"CASES"},
+    {"ITEM #":"BG093","TYPE":"A","QTY1":2010,"UOM1":"IMP","QTY2":0,"UOM2":"","QTY":1,"UOM":"ROLLS"}
+  ]</script>
+
+  <script>
+  (() => {
+    const $ = (id) => document.getElementById(id);
+    const catStatus = $('catStatus'), csvInput=$('csvInput'), btnUseSample=$('btnUseSample'), btnClearCat=$('btnClearCat');
+    const ddType=$('ddType'), selItem=$('selItem'), refQTY=$('refQTY'), qty=$('qty'), qty2=$('qty2'), uom2=$('uom2');
+    const locationInput=$('location'), userInput=$('user'), storeCount=$('storeCount'), rows=$('rows'), btnAdd=$('btnAdd'), btnClear=$('btnClear'), btnExport=$('btnExport');
+
+    const LS_INV='inv_offline_items_v3', LS_CAT='inv_offline_catalog_v2', LS_PREFS='inv_offline_prefs_v1';
+    let catalog=[], colInv=[], prefs={location:'',user:''};
+
+    const fmtDate=(d=new Date())=>d.toLocaleDateString('es-ES');
+    const fmtTime=(d=new Date())=>d.toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});
+    const nowStr=()=>`${fmtDate()} ${fmtTime()}`;
+    const esc=(s)=>'"'+String(s==null?'':s).replaceAll('"','""')+'"';
+
+    function loadLS(){ try{ colInv=JSON.parse(localStorage.getItem(LS_INV)||'[]'); }catch{ colInv=[]; } }
+    function saveLS(){ localStorage.setItem(LS_INV, JSON.stringify(colInv)); renderInv(); }
+    function loadCatalogLS(){ try{ catalog=JSON.parse(localStorage.getItem(LS_CAT)||'[]'); }catch{ catalog=[]; } }
+    function saveCatalogLS(){ localStorage.setItem(LS_CAT, JSON.stringify(catalog)); updateCatStatus(); fillItems(); }
+    function loadPrefs(){ try{ prefs=JSON.parse(localStorage.getItem(LS_PREFS)||'{}'); }catch{ prefs={}; }
+      prefs.location && (locationInput.value=prefs.location); prefs.user && (userInput.value=prefs.user); }
+    function savePrefs(){ prefs={location:locationInput.value.trim(), user:userInput.value.trim()};
+      localStorage.setItem(LS_PREFS, JSON.stringify(prefs)); }
+
+    function updateCatStatus(){ catStatus.textContent = catalog.length ? `Catálogo: ${catalog.length} ítems` : 'Catálogo vacío'; }
+
+    function fillItems(){
+      const items = Array.from(new Set((catalog||[]).map(r=>(r['ITEM #']||r.ITEM||'').toString().trim().toUpperCase()).filter(Boolean))).sort();
+      ddType.innerHTML=''; const e=document.createElement('option'); e.value=''; e.textContent='— seleccionar —'; ddType.appendChild(e);
+      items.forEach(it=>{ const o=document.createElement('option'); o.value=it; o.textContent=it; ddType.appendChild(o); });
+      selItem.innerHTML=''; const e2=document.createElement('option'); e2.value=''; e2.textContent='— seleccionar —'; selItem.appendChild(e2);
+      refQTY.textContent='QTY1: —';
+    }
+    function fillTypesForItem(item){
+      selItem.innerHTML=''; const e=document.createElement('option'); e.value=''; e.textContent='— seleccionar —'; selItem.appendChild(e);
+      if(!item) return;
+      const types = catalog.filter(r=>((r['ITEM #']||r.ITEM||'').toString().trim().toUpperCase()===item)).map(r=>(r.TYPE||'').toString().trim().toUpperCase());
+      Array.from(new Set(types)).sort().forEach(t=>{ const o=document.createElement('option'); o.value=t; o.textContent=t; selItem.appendChild(o); });
+    }
+    function getCatRow(item,type){
+      const it=item?.toString().trim().toUpperCase(), ty=type?.toString().trim().toUpperCase();
+      return catalog.find(r=>((r['ITEM #']||r.ITEM||'').toString().trim().toUpperCase()===it)&&((r.TYPE||'').toString().trim().toUpperCase()===ty));
+    }
+    function renderInv(){
+      rows.innerHTML=''; colInv.forEach((r,i)=>{ const tr=document.createElement('tr'); tr.innerHTML = `
+        <td>${i+1}</td><td>${r.item}</td><td>${r.type}</td><td>${r.qty}</td><td>${r.uom||''}</td>
+        <td>${r.qty2??''}</td><td>${r.uom2||''}</td><td>${r.location||''}</td><td>${r.user||''}</td>
+        <td>${r.qty1??''}</td><td>${r.uom1||''}</td><td>${r.date||''}</td>
+        <td><button class="ghost" data-i="${i}">Eliminar</button></td>`; rows.appendChild(tr); });
+      storeCount.textContent = `${colInv.length} ítems`;
+    }
+
+    function onTypeChange(){ fillTypesForItem(ddType.value); refQTY.textContent='QTY1: —'; }
+    function onItemChange(){ const r=getCatRow(ddType.value, selItem.value);
+      if(r){ refQTY.textContent=`QTY1: ${r.QTY1||0} ${r.UOM1||''}`;
+        if(qty2.value.trim()==='') qty2.placeholder=(r.QTY2!=null && r.QTY2!=='')?String(r.QTY2):'(opcional)';
+        if(uom2.value.trim()==='') uom2.placeholder=r.UOM2||'(opcional)';
+      } else { refQTY.textContent='QTY1: —'; } }
+
+    // SIEMPRE AGREGAR (no reemplaza)
+    function addOrReplace(){
+      const item=ddType.value.trim().toUpperCase(), type=selItem.value.trim().toUpperCase(), q=parseInt(qty.value,10);
+      if(!item){ alert('Selecciona ITEM #'); ddType.focus(); return; }
+      if(!type){ alert('Selecciona TYPE'); selItem.focus(); return; }
+      if(!Number.isFinite(q)||q<0){ alert('Ingresa QTY válido (≥0)'); qty.focus(); return; }
+      const cat=getCatRow(item,type)||{};
+      const q2v=qty2.value.trim(); const q2=(q2v===''?(cat.QTY2??''):Number(q2v)); if(q2!=='' && (!Number.isFinite(q2)||q2<0)){ alert('QTY2 inválido'); qty2.focus(); return; }
+      const u2=(uom2.value.trim()||cat.UOM2||'');
+      const rec={ id:Date.now()+'-'+Math.random().toString(16).slice(2), item,type, qty:q, uom:cat.UOM||'CASES',
+        qty2:q2, uom2:u2, location:locationInput.value.trim(), user:userInput.value.trim(),
+        qty1:cat.QTY1||'', uom1:cat.UOM1||'', date: nowStr() };
+      colInv.push(rec); saveLS(); savePrefs();
+      selItem.value=''; qty.value=''; qty2.value=''; uom2.value=''; refQTY.textContent='QTY1: —';
+    }
+
+    function removeAt(i){ colInv.splice(i,1); saveLS(); }
+    function exportCSV(){
+      const header=['ITEM #','TYPE','QTY','UOM','QTY2','UOM2','LOCATION','USER','DATE'];
+      const lines=[header.join(',')];
+      colInv.forEach(r=>{ lines.push([esc(r.item), esc(r.type), r.qty, esc(r.uom||''), r.qty2===''?'' : r.qty2,
+        esc(r.uom2||''), esc(r.location||''), esc(r.user||''), esc(r.date||'')].join(',')); });
+      const blob=new Blob([lines.join('\n')],{type:'text/csv;charset=utf-8;'}); const a=document.createElement('a'); const dt=new Date();
+      a.href=URL.createObjectURL(blob); a.download=`inventario_${dt.getFullYear()}${String(dt.getMonth()+1).padStart(2,'0')}${String(dt.getDate()).padStart(2,'0')}_${String(dt.getHours()).padStart(2,'0')}${String(dt.getMinutes()).padStart(2,'0')}.csv`; a.click(); URL.revokeObjectURL(a.href);
+    }
+    function clearInv(){ if(confirm('¿Borrar todas las capturas locales?')){ colInv=[]; saveLS(); } }
+
+    function parseCSV(text){ const out=[]; let i=0, field='', row=[], inQ=false;
+      while(i<text.length){ const c=text[i];
+        if(inQ){ if(c==='"'){ if(text[i+1]==='"'){ field+='"'; i++; } else inQ=false; } else field+=c; }
+        else { if(c==='"') inQ=true; else if(c===','){ row.push(field); field=''; }
+          else if(c==='\n'||c==='\r'){ if(field!==''||row.length>0){ row.push(field); out.push(row); row=[]; field=''; } if(c==='\r'&&text[i+1]==='\n') i++; }
+          else field+=c; } i++; }
+      if(field!==''||row.length>0){ row.push(field); out.push(row); } return out; }
+    function handleCSVFile(file){
+      const reader=new FileReader(); reader.onload=()=>{ const text=reader.result; const rows=parseCSV(text); if(!rows.length){ alert('CSV vacío'); return; }
+        const headers=rows[0].map(h=>(h??'').toString().trim().toUpperCase()); const findIndex=(names)=>headers.findIndex(h=>names.includes(h));
+        const idx={ item:findIndex(['ITEM #','ITEM']), type:findIndex(['TYPE']), qty1:findIndex(['QTY1']), uom1:findIndex(['UOM1']),
+          qty2:findIndex(['QTY2']), uom2:findIndex(['UOM2']), qty:findIndex(['QTY']), uom:findIndex(['UOM']) };
+        if(idx.item<0 || idx.type<0){ alert('El CSV debe tener al menos ITEM # (o ITEM) y TYPE.'); return; }
+        catalog=[]; for(let r=1;r<rows.length;r++){ const row=rows[r]; if(!row||!row.length) continue;
+          const it=(row[idx.item]||'').toString().trim(); const ty=(row[idx.type]||'').toString().trim(); if(!it||!ty) continue;
+          catalog.push({'ITEM #':it,'TYPE':ty,'QTY1':idx.qty1>=0?Number(row[idx.qty1]||0):'','UOM1':idx.uom1>=0?row[idx.uom1]||'':'',
+                        'QTY2':idx.qty2>=0?Number(row[idx.qty2]||0):'','UOM2':idx.uom2>=0?row[idx.uom2]||'':'','QTY':idx.qty>=0?Number(row[idx.qty]||0):'',
+                        'UOM':idx.uom>=0?row[idx.uom]||'':'CASES'}); }
+        saveCatalogLS(); alert('Catálogo cargado desde CSV.'); };
+      reader.readAsText(file,'utf-8');
+    }
+
+    ddType.addEventListener('change', onTypeChange);
+    selItem.addEventListener('change', onItemChange);
+    btnAdd.addEventListener('click', addOrReplace);
+    btnClear.addEventListener('click', clearInv);
+    btnExport.addEventListener('click', exportCSV);
+    rows.addEventListener('click', (e)=>{ const i=e.target?.dataset?.i; if(i!=null) removeAt(Number(i)); });
+    csvInput.addEventListener('change', (e)=>{ const f=e.target.files?.[0]; if(f) handleCSVFile(f); });
+    btnUseSample.addEventListener('click', ()=>{ try{ catalog=JSON.parse(document.getElementById('sampleCatalog').textContent); saveCatalogLS(); }catch{} });
+    btnClearCat.addEventListener('click', ()=>{ if(confirm('¿Vaciar catálogo guardado?')){ catalog=[]; saveCatalogLS(); }});
+
+    loadCatalogLS(); if(!catalog.length){ try{ catalog=JSON.parse(document.getElementById('sampleCatalog').textContent); saveCatalogLS(); }catch(e){ console.warn(e); } }
+    updateCatStatus(); fillItems(); loadPrefs(); loadLS(); renderInv();
+  })();
+  </script>
+
+  <!-- Registrar SW para modo offline -->
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(console.warn);
+      });
+    }
+  </script>
+</body>
+</html>
